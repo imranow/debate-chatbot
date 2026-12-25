@@ -32,6 +32,7 @@ Built with a production-grade RAG pipeline: hybrid search (BM25 + Pinecone seman
 
 ## Architecture Decisions
 - **Hybrid alpha = 0.5** (configurable): balances semantic vs keyword retrieval
+- **Short speeches skipped**: keyword search never returns speeches under 11 words (`MIN_SPEECH_WORDS`); Pinecone still can
 - **Ranked truncation**: sources sorted by score before char-limit truncation; metadata returned (`sources_excluded`, `context_chars_used`)
 - **Fallback chain**: Pinecone fail → BM25-only → semantic-only → graceful error message
 - **Knowledge graph**: substring entity matching (3+ chars), 1-hop traversal — known limitation: naive matching
@@ -43,10 +44,10 @@ Built with a production-grade RAG pipeline: hybrid search (BM25 + Pinecone seman
 - Relevance score badges on citations (green/amber/gray)
 - Truncation indicators on cut-off source excerpts
 - Typed exceptions + fallback chain in RAG pipeline
-- 21 unit tests added in that PR; the suite is now 87 and all pass
+- 21 unit tests added in that PR; the suite is now 91 and all pass
 
 ## Testing
-- Unit tests: `python -m pytest tests/unit/ -v` (87 passing)
+- Unit tests: `python -m pytest tests/unit/ -v` (91 passing)
 - Evals in-process: `pytest evals/ -q` (needs live Pinecone and Anthropic)
 - Evals against a deployment: `EVAL_TARGET_URL=https://... pytest evals/ -q`
 - Deployment parity: `python -m evals.compare_deployments --baseline URL --candidate URL`

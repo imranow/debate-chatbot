@@ -1,5 +1,4 @@
 import csv
-import heapq
 import os
 import pickle
 import re
@@ -7,6 +6,11 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from backend.rag.retrieval import RetrievedChunk
+
+# Speeches shorter than this never come back from a keyword search. BM25 favours
+# short texts, so moderator prompts and cut-off fragments ("Yes, we did.") would
+# otherwise take the place of passages that say something.
+MIN_SPEECH_WORDS = 11
 
 
 def _tokenize(text: str) -> List[str]:
@@ -99,24 +103,24 @@ class BM25Index:
         if not tokens:
             return []
         scores = self._bm25.get_scores(tokens)
-        max_score = max(scores) if len(scores) > 0 else 1.0
-        if max_score <= 0:
-            return []
 
-        # O(n log k) heap selection — faster than O(n log n) full sort for small top_k
-        top_indices = heapq.nlargest(top_k, range(len(scores)), key=lambda i: scores[i])
-
-        results: List[RetrievedChunk] = []
-        for idx in top_indices:
-            if scores[idx] <= 0:
+        # Best first, passing over speeches that are too short. They stay in the
+        # index because the knowledge graph looks documents up by ID.
+        top: List[int] = []
+        for idx in sorted(range(len(scores)), key=lambda i: scores[i], reverse=True):
+            if scores[idx] <= 0 or len(top) >= top_k:
                 break
-            doc = self._documents[idx]
-            results.append(RetrievedChunk(
-                id=doc.id,
-                score=scores[idx] / max_score,  # normalize to [0, 1]
-                fields=dict(doc.fields),
-            ))
-        return results
+            if len(_tokenize(self._documents[idx].fields.get("speech") or "")) >= MIN_SPEECH_WORDS:
+                top.append(idx)
+
+        return [
+            RetrievedChunk(
+                id=self._documents[idx].id,
+                score=scores[idx] / scores[top[0]],  # normalize to [0, 1]
+                fields=dict(self._documents[idx].fields),
+            )
+            for idx in top
+        ]
 
     def get_document_by_id(self, doc_id: str) -> Optional[BM25Document]:
         idx = self._id_to_idx.get(doc_id)

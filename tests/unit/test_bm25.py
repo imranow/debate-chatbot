@@ -7,6 +7,7 @@ import tempfile
 
 import pytest
 
+from backend.rag import bm25_index
 from backend.rag.bm25_index import BM25Index, BM25Document, _tokenize
 
 
@@ -40,6 +41,13 @@ class TestTokenize:
         assert "spoke" in tokens
 
 
+@pytest.fixture
+def allow_short_speeches(monkeypatch):
+    """The documents in these tests are a few words long."""
+    monkeypatch.setattr(bm25_index, "MIN_SPEECH_WORDS", 0)
+
+
+@pytest.mark.usefixtures("allow_short_speeches")
 class TestBM25IndexSearch:
 
     def _build_index(self):
@@ -105,6 +113,41 @@ class TestGetDocumentById:
         assert index.get_document_by_id("nonexistent") is None
 
 
+class TestShortSpeeches:
+
+    SHORT = "Will a wealth tax work?"
+    AT_LIMIT = "A wealth tax would pay for child care and for schools"  # 11 words
+    LONG = "I have a plan for a wealth tax on the biggest fortunes in this country and it is popular"
+
+    def _build_index(self):
+        # Speaker names are part of the tokens but must not count as speech.
+        speeches = [self.SHORT, self.AT_LIMIT, self.LONG, "Climate", "Immigration", "Trade", "Schools"]
+        return BM25Index([
+            BM25Document(
+                id="row-%d" % i,
+                tokens=_tokenize("A Moderator With A Very Long Name: " + s),
+                fields={"speech": s},
+            )
+            for i, s in enumerate(speeches, start=1)
+        ])
+
+    def test_short_speech_is_left_out(self):
+        results = self._build_index().search("wealth tax", top_k=5)
+        assert {r.id for r in results} == {"row-2", "row-3"}
+        assert results[0].score == pytest.approx(1.0)
+
+    def test_short_speech_does_not_use_up_a_result(self):
+        """The best match is too short, so asking for two still returns two."""
+        assert len(self._build_index().search("wealth tax", top_k=2)) == 2
+
+    def test_only_short_matches_returns_empty(self):
+        assert self._build_index().search("climate", top_k=5) == []
+
+    def test_short_speech_can_still_be_looked_up_by_id(self):
+        assert self._build_index().get_document_by_id("row-1") is not None
+
+
+@pytest.mark.usefixtures("allow_short_speeches")
 class TestSaveLoadRoundtrip:
 
     def test_roundtrip_preserves_search_results(self):
