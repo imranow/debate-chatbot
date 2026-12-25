@@ -127,6 +127,9 @@ Common:
 - `ANTHROPIC_MODEL` (default: `claude-sonnet-4-6`)
 - `TOP_K` (default: `8`)
 - `MAX_CONTEXT_CHARS` (default: `12000`)
+- `RATE_LIMIT_PER_HOUR` (default: `20`) and `RATE_LIMIT_PER_DAY` (default: `50`): questions one visitor may ask. Both are guesses; `0` switches a limit off
+- `RATE_LIMIT_STORE` (default: `memory`): set to `firestore` when running more than one instance
+- `TRUSTED_PROXY_HOPS` (default: `0`): proxies in front of the app that append to `X-Forwarded-For`; `1` on Cloud Run
 
 Notes:
 
@@ -137,6 +140,7 @@ Notes:
 ## Project Layout
 
 - `backend/main.py`: FastAPI app (`/`, `/health`, `/chat`)
+- `backend/rate_limit.py`: per-visitor limit on `/chat`
 - `backend/rag/`: retrieval + prompting + Anthropic client
 - `backend/web/`: static web UI (HTML/CSS/JS)
 - `scripts/ingest.py`: ingest CSV into Pinecone as records

@@ -6,7 +6,7 @@ Four scripts, run in order. Everything is idempotent and safe to re-run.
 export PROJECT_ID=your-project-id
 export REGION=europe-west1
 
-./deploy/setup-gcp.sh        # APIs, Artifact Registry, runtime service account
+./deploy/setup-gcp.sh        # APIs, Artifact Registry, Firestore, runtime service account
 ./deploy/create-secrets.sh   # you run this: it prompts for the two API keys
 ./deploy/deploy.sh           # Cloud Build, then deploy with explicit runtime config
 ./deploy/set-budget.sh       # 5 GBP budget alert at 50/90/100%
@@ -44,6 +44,27 @@ straight into Secret Manager and the runtime service account is granted
 On ECS these keys were plain environment variables in the task definition,
 visible to anyone with console read access. Rotate both after the AWS
 teardown: they have lived in two places.
+
+## Per-visitor question limit
+
+Each visitor can ask 20 questions an hour and 50 a day. **Both numbers are a
+guess**, not based on traffic. To change them, edit the defaults in
+`backend/config.py`, or export `RATE_LIMIT_PER_HOUR` and `RATE_LIMIT_PER_DAY`
+before running `deploy.sh`. `0` switches a limit off.
+
+**If the project was set up before this existed, re-run `setup-gcp.sh` before
+the next deploy.** It creates the Firestore database, access and expiry policy
+that hold the counts. Without them the app still works, but logs a warning per
+question and each instance counts on its own, forgetting when it stops.
+
+Visitors are told apart by IP address, stored as a hash (which hides it from
+casual view but is not anonymisation). People behind one office or mobile
+network share a limit, and someone who can change address gets a new one. So
+this slows down abuse rather than capping the bill: the spend limit on the
+Anthropic account does that.
+
+The eval commands below send 12 questions each, which count against the limit
+of whoever runs them.
 
 ## Verifying a deploy
 

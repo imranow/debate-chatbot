@@ -191,21 +191,19 @@ misses is a few lines and turns this from a guess into a decision.
 
 ## 3. `/chat` is open to the internet
 
-**Status:** pre-existing, unchanged by the migration, worth a decision.
+**Status:** reduced by a per-visitor limit. Total spend is still uncapped here.
 
-`API_KEY` is unset in both deployments, so `require_api_key` logs a warning and
-waves every request through. Anyone who finds the URL can spend your Anthropic
-and Pinecone quota, and the demo URL is on a public portfolio.
+`API_KEY` is unset in both deployments, because the demo has to be usable by a
+recruiter who clicks a link. `--max-instances 3` bounds compute cost but not
+token spend, which is the part that actually costs money.
 
-`--max-instances 3` bounds compute cost. It does nothing about token spend,
-which is the part that actually costs money here.
+`backend/rate_limit.py` now limits each IP address to 20 questions an hour and
+50 a day. Both numbers are a guess; see `deploy/README.md` to change them.
 
-This is a genuine tension: the demo has to be usable by a recruiter who clicks
-a link, so an API key in a header is not an option. Realistic mitigations are
-rate limiting by IP, a small per-day request budget enforced in the app, or
-accepting the risk on the grounds that the URL is not interesting enough to
-attack. The Anthropic account's own spend limit is the real backstop and is
-worth confirming is set.
+What is left: someone with many addresses gets that many allowances. The
+Anthropic account's own spend limit is the real backstop and is worth
+confirming is set. A daily budget across all visitors could sit on the same
+Firestore counter, at the price of letting one abuser use it up for everyone.
 
 ---
 

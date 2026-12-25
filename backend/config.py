@@ -1,6 +1,6 @@
 import os
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Tuple
 
 
 def _load_dotenv_if_available() -> None:
@@ -38,6 +38,14 @@ class Settings:
     per_source_limit: int
     max_tokens: int
     llm_temperature: float
+    # Questions one visitor may ask. Both numbers are a starting guess, not
+    # measured from real traffic. 0 switches a limit off.
+    rate_limit_per_hour: int = 20
+    rate_limit_per_day: int = 50
+    # "memory" counts per process; "firestore" shares counts across instances.
+    rate_limit_store: str = "memory"
+    # Proxies in front of the app that append to X-Forwarded-For. 1 on Cloud Run.
+    trusted_proxy_hops: int = 0
 
 
 def _require(name: str) -> str:
@@ -74,6 +82,13 @@ def _get_bool(name: str, default: bool) -> bool:
     return v.lower() in ("1", "true", "yes")
 
 
+def _get_choice(name: str, default: str, choices: Tuple[str, ...]) -> str:
+    v = os.getenv(name) or default
+    if v not in choices:
+        raise RuntimeError("Invalid value for %s: %r (use %s)" % (name, v, " or ".join(choices)))
+    return v
+
+
 def get_settings() -> Settings:
     return Settings(
         pinecone_api_key=_require("PINECONE_API_KEY"),
@@ -97,5 +112,11 @@ def get_settings() -> Settings:
         per_source_limit=_get_int("PER_SOURCE_LIMIT", 1200),
         max_tokens=_get_int("LLM_MAX_TOKENS", 900),
         llm_temperature=_get_float("LLM_TEMPERATURE", 0.2),
+        rate_limit_per_hour=_get_int("RATE_LIMIT_PER_HOUR", Settings.rate_limit_per_hour),
+        rate_limit_per_day=_get_int("RATE_LIMIT_PER_DAY", Settings.rate_limit_per_day),
+        rate_limit_store=_get_choice(
+            "RATE_LIMIT_STORE", Settings.rate_limit_store, ("memory", "firestore")
+        ),
+        trusted_proxy_hops=_get_int("TRUSTED_PROXY_HOPS", Settings.trusted_proxy_hops),
     )
 
