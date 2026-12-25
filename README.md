@@ -1,6 +1,9 @@
 # Debate Chatbot (RAG)
 
-Link: https://debate-chatbot-820693244750.europe-west1.run.app/
+Live demo: https://debate-chatbot-820693244750.europe-west1.run.app/
+
+Hosted on Google Cloud Run. It scales to zero when idle, so the first visit after a
+quiet spell can take 10 to 15 seconds to load.
 
 Grounded Q&A over the 2019-2020 U.S. Democratic primary debate transcripts using:
 
@@ -134,6 +137,7 @@ Notes:
 
 - `PINECONE_EMBED_MODEL` only matters when **creating** a new integrated-embeddings index.
 - If you change embedding models, create a new index name (or delete and recreate the existing index).
+- If `API_KEY` is set, `POST /chat` requires a matching `X-API-Key` header. It is unset on the live demo, so `/chat` is public there.
 
 ## Project Layout
 
@@ -141,6 +145,18 @@ Notes:
 - `backend/rag/`: retrieval + prompting + Anthropic client
 - `backend/web/`: static web UI (HTML/CSS/JS)
 - `scripts/ingest.py`: ingest CSV into Pinecone as records
+- `deploy/`: Google Cloud Run setup and deploy scripts, plus the cutover and AWS teardown notes
+- `tests/unit/`: unit tests, no credentials needed
+- `evals/`: answer-quality evaluation, needs live Pinecone and Anthropic keys
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest tests/unit/ -q
+```
+
+GitHub Actions runs the same tests on every pull request.
 
 ## Migration: AWS ECS to Google Cloud Run
 
@@ -414,12 +430,16 @@ Four scripts in `deploy/`, run in order. See `deploy/README.md` for the detail.
 ```bash
 export PROJECT_ID=your-project-id
 export REGION=europe-west1
+export PINECONE_INDEX_HOST=https://...   # avoids an extra lookup on every cold start
 
 ./deploy/setup-gcp.sh        # APIs, Artifact Registry, runtime service account
 ./deploy/create-secrets.sh   # prompts for the two API keys, never echoes them
 ./deploy/deploy.sh           # Cloud Build, then deploy with explicit runtime config
-./deploy/set-budget.sh       # GBP 5 budget alert
+./deploy/set-budget.sh       # budget alert at 5, in the billing account's currency
 ```
+
+To release a new version, run `./deploy/deploy.sh` again with the same variables set.
+Merging to `main` does not deploy anything.
 
 `deploy/aws-teardown.md` lists every AWS resource with its cost and whether it
 should be deleted or kept.
@@ -432,14 +452,13 @@ should be deleted or kept.
 > thing that is painful to rediscover. The ECS task definitions are also still
 > in the AWS account for the same reason.
 
-
-The live deployment runs on [Amazon ECS Express Mode](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-overview.html),
+The service ran on [Amazon ECS Express Mode](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-overview.html),
 which turns a single container image into a Fargate service with an Application Load
 Balancer (HTTPS), auto-scaling, and a public `*.ecs.<region>.on.aws` URL. The repo's
 `Dockerfile` runs `uvicorn` on `0.0.0.0:$PORT` (default `8080`).
 
 > **Keep everything in one region.** Build/push the image **and** create the service in
-> the same region (this project uses `us-east-1`). A service in one region can't pull an
+> the same region (this project used `us-east-1`). A service in one region can't pull an
 > image from another without extra cross-region setup.
 
 ### 1) Build & push the image to ECR
@@ -522,9 +541,12 @@ a specific `detail` (retrieval vs. language-model failure) in the 502 body.
 ## Security / Cost Notes
 
 - Do **not** commit API keys. If you pasted a key into chat or a public place, rotate it.
-- Set keys as service environment variables (or AWS Secrets Manager), never in the image.
-- ECS Express has a baseline cost: the Fargate task runs continuously and the shared
-  Application Load Balancer is billed even when idle — it is **not** purely pay-per-request.
-  On top of that you pay per-use for Anthropic + Pinecone. Add auth/rate limiting before
-  exposing it publicly, and delete the service when you're done to stop the baseline charges.
-
+- Keep the Anthropic and Pinecone keys in Secret Manager, which is what
+  `deploy/create-secrets.sh` sets up. Never put them in the image.
+- Hosting on Cloud Run is billed per request and scales to zero, so an idle service costs
+  nothing to run. `--max-instances 3` caps the compute cost.
+- Anthropic and Pinecone usage is billed separately, and `/chat` is public, so visitors
+  spend that quota. Set a spend limit on the Anthropic account.
+- `deploy/set-budget.sh` sends alerts; it does not cap spending.
+- The superseded ECS setup has a baseline cost even when idle (the Fargate task, load
+  balancer and public IPv4 addresses). Delete the service if you are not using it.

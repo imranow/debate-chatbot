@@ -4,7 +4,7 @@ Every AWS resource belonging to this project, with its monthly cost and a
 recommendation. Nothing here is deleted automatically. Each item needs
 explicit approval, and Imran performs or approves the deletion.
 
-Account 073924410975, region us-east-1. Costs are projected full-month,
+Region us-east-1. Costs are projected full-month,
 pre-tax USD, from the August 2026 bill (29 days observed, scaled to 31).
 Add roughly 20% tax on top, which is the ratio seen on the July invoice.
 
