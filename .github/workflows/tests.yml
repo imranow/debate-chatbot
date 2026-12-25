@@ -31,3 +31,26 @@ jobs:
       # the class of bug that left the suite broken and silent for months.
       - name: Import-check the eval suite
         run: python -m pytest evals/ --collect-only -q
+
+  # Builds the real Dockerfile, with a tiny made-up transcript standing in for
+  # the CSV that is not in git, and checks the container starts with keyword
+  # search on. The keys are dummies: startup makes no API calls.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: |
+          cp tests/fixtures/transcripts.csv debate_transcripts_v3_2020-02-26.csv
+          docker build -t debate-chatbot .
+
+      - name: Check the container reports hybrid retrieval
+        run: |
+          docker run -d --name app -p 8080:8080 \
+            -e PINECONE_API_KEY=dummy -e ANTHROPIC_API_KEY=dummy \
+            -e PINECONE_INDEX_HOST=https://example.invalid \
+            debate-chatbot
+          curl -sS --retry 20 --retry-delay 1 --retry-all-errors \
+            http://localhost:8080/health | tee health.json || { docker logs app; exit 1; }
+          grep -q '"retrieval":"hybrid"' health.json

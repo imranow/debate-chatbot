@@ -17,6 +17,11 @@ teardown, see `CUTOVER.md`.
 
 ## Prerequisites you have to do by hand
 
+The transcript CSV, `debate_transcripts_v3_2020-02-26.csv`, in the repository
+root. The image build makes the keyword index from it, and it is not in git.
+`.gcloudignore` exists to let it through: without that file gcloud follows
+`.gitignore` and leaves the CSV out of the upload.
+
 A billing account linked to the project. Cloud Run needs one even when usage
 sits entirely inside the free tier, and linking it takes a card. Nothing else
 in these scripts requires the console.
