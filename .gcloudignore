@@ -1,0 +1,8 @@
+# What `gcloud builds submit` leaves out of the upload. Without this file gcloud
+# falls back to .gitignore, which excludes the transcript CSV, and the image
+# build needs that CSV to make the keyword index.
+.git
+.gitignore
+.gcloudignore
+#!include:.gitignore
+!debate_transcripts_v3_2020-02-26.csv

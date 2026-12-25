@@ -83,8 +83,11 @@ Open:
 Returns:
 
 ```json
-{ "status": "ok" }
+{ "status": "ok", "retrieval": "hybrid", "bm25_documents": 1234 }
 ```
+
+`bm25_documents` is the size of the keyword index. `"retrieval": "semantic-only"`
+means no index was loaded, so answers come from Pinecone alone.
 
 ### `POST /chat`
 
@@ -130,6 +133,8 @@ Common:
 - `RATE_LIMIT_PER_HOUR` (default: `20`) and `RATE_LIMIT_PER_DAY` (default: `50`): questions one visitor may ask. Both are guesses; `0` switches a limit off
 - `RATE_LIMIT_STORE` (default: `memory`): set to `firestore` when running more than one instance
 - `TRUSTED_PROXY_HOPS` (default: `0`): proxies in front of the app that append to `X-Forwarded-For`; `1` on Cloud Run
+- `BM25_INDEX_PATH` (default: `data/bm25_index.pkl`; built from the CSV on first start if absent)
+- `REQUIRE_BM25` (default: `false`; the Docker image sets `true`, which makes the app refuse to start without a keyword index)
 
 Notes:
 
@@ -284,8 +289,8 @@ with freshly pulled layers and an empty page cache, so 4s is the number to
 expect and 1s is the number you get once an instance is warm. Measuring only
 the warm case is how a cold start estimate ends up three or four times too
 optimistic.
-There is no embedding model to load, and the BM25 index is absent from the
-image (see Known limitations), so the lifespan handler does almost no work.
+There is no embedding model to load, and the BM25 index was absent from the
+image when this was measured (see Known limitations), so the lifespan handler does almost no work.
 `PINECONE_INDEX_HOST` is set in the deployment, which keeps the Pinecone client
 from making a control-plane lookup on the startup path.
 
@@ -399,17 +404,19 @@ needs two live deployments.
 
 ### Known limitations found during the migration
 
-Neither was introduced by the move, and neither was fixed during it, on the
+Neither was introduced by the move, and BM25 was not fixed during it, on the
 principle that mixing infrastructure and behaviour changes makes a regression
 impossible to attribute.
 
-**BM25 is not running in production.** `bm25_index_path` defaults to
+**BM25 was not running in production (fixed since, live from the next deploy).** `bm25_index_path` defaults to
 `data/bm25_index.pkl`. The Dockerfile does not copy a `data/` directory, and
 the transcript CSV is excluded by both `.gitignore` and `.dockerignore`. So
 neither branch of the loader in the lifespan handler fires, `bm25_index` stays
 `None`, the failure is swallowed as a warning, and `hybrid_search` silently
 returns dense-only results. The hybrid retrieval and RRF code is correct and
-tested; it has simply never had an index to work with in a deployed container.
+tested; it had simply never had an index to work with in a deployed container.
+The image build now makes the index from the CSV, and the container refuses to
+start without it.
 
 **The eval suite could not run.** `evals/test_rag_evals.py` called the async
 `answer_question` without awaiting it and then unpacked the coroutine, so it

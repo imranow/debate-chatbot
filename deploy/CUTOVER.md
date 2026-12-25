@@ -71,6 +71,10 @@ remains is numpy, the Pinecone client and uvicorn.
 
 ## 4. Prove retrieval did not change
 
+> This step applied to the migration itself, when neither deployment had a
+> keyword index. Images built since then use hybrid retrieval, so their
+> citations are expected to differ from the ECS baseline.
+
 ```bash
 python -m evals.compare_deployments \
   --baseline  https://de-fafa3ceb88a24b38b241702b67d9b091.ecs.us-east-1.on.aws \

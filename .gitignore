@@ -17,3 +17,4 @@ build/
 
 # Data files (keep local; vectors live in Pinecone)
 debate_transcripts*.csv
+data/

@@ -80,6 +80,8 @@ class BM25Index:
                     tokens=_tokenize(chunk_text),
                     fields=fields,
                 ))
+        if not documents:
+            raise ValueError("No speeches found in %s: is it the transcript CSV?" % csv_path)
         return cls(documents)
 
     @classmethod

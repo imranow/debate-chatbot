@@ -27,6 +27,7 @@ def _make_settings():
         enable_knowledge_graph=False,
         csv_path="test.csv",
         bm25_index_path="test.pkl",
+        require_bm25=False,
         knowledge_graph_path="test.json",
         api_key=None,
         per_source_limit=1200,

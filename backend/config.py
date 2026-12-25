@@ -33,6 +33,7 @@ class Settings:
     enable_knowledge_graph: bool
     csv_path: str
     bm25_index_path: str
+    require_bm25: bool
     knowledge_graph_path: str
     api_key: Optional[str]
     per_source_limit: int
@@ -107,6 +108,7 @@ def get_settings() -> Settings:
         enable_knowledge_graph=_get_bool("ENABLE_KNOWLEDGE_GRAPH", False),
         csv_path=os.getenv("CSV_PATH", "debate_transcripts_v3_2020-02-26.csv"),
         bm25_index_path=os.getenv("BM25_INDEX_PATH", "data/bm25_index.pkl"),
+        require_bm25=_get_bool("REQUIRE_BM25", False),
         knowledge_graph_path=os.getenv("KNOWLEDGE_GRAPH_PATH", "data/knowledge_graph.json"),
         api_key=os.getenv("API_KEY") or None,
         per_source_limit=_get_int("PER_SOURCE_LIMIT", 1200),
