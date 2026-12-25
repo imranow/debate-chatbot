@@ -26,6 +26,15 @@ IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${SERVICE}:${TAG}"
 # critical path of every cold start.
 PINECONE_INDEX_HOST="${PINECONE_INDEX_HOST:-}"
 
+# The image build makes the keyword (BM25) index from this file. It is not in
+# git, so check before paying for an upload that would only fail.
+CSV="debate_transcripts_v3_2020-02-26.csv"
+if [ ! -f "${CSV}" ]; then
+  echo "ERROR: ${CSV} is not in $(pwd)." >&2
+  echo "       Run this from the repository root with the transcript CSV in place." >&2
+  exit 1
+fi
+
 gcloud config set project "${PROJECT_ID}" >/dev/null
 
 echo "Building ${IMAGE}"
@@ -63,7 +72,8 @@ echo
 echo "Deployed: ${URL}"
 echo
 echo "Health check:"
-curl -sS -o /dev/null -w "  %{http_code} in %{time_total}s\n" "${URL}/health"
+# The body should say "retrieval":"hybrid". "semantic-only" means no BM25 index.
+curl -sS -w "\n  %{http_code} in %{time_total}s\n" "${URL}/health"
 
 # --- why each flag is set the way it is -------------------------------------
 #

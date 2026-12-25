@@ -10,7 +10,16 @@ Ordered by what they cost you if left alone.
 
 ## 1. BM25 is not running in production
 
-**Status:** live defect. The deployed service has never done hybrid retrieval.
+**Status:** fixed in code, live from the next deploy. The Dockerfile builds the
+index from the transcript CSV in its own stage and copies only the index into the
+final image. The image sets `REQUIRE_BM25=true`, so the app refuses to start
+without an index; elsewhere a missing index is logged as an error and `/health`
+says `semantic-only`. The CSV and index stay out of git, because the repository
+is public. What follows is the original analysis.
+
+Still open from it: the before-and-after quality comparison under Verification,
+which needs a deployed hybrid service, and the duplicated CSV reader. A unit test
+now fails if the row IDs of the two copies ever diverge.
 
 ### What happens
 

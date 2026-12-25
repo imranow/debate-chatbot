@@ -6,7 +6,9 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
-debate_transcripts_v3_2020-02-26.csv
+# A locally built index: the image builds its own from the transcript CSV, which
+# must therefore NOT be ignored here.
+data/
 
 dist/
 build/

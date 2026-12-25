@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from backend.config import Settings, get_settings
 from backend.rag.anthropic_client import make_anthropic
 from backend.rag.auth import require_api_key
+from backend.rag.bm25_index import BM25Index
 from backend.rag.exceptions import LLMError, RetrievalError
 from backend.rag.pinecone_client import make_pinecone
 from backend.rag.rag import answer_question
@@ -48,27 +49,53 @@ class ChatResponse(BaseModel):
     sources_metadata: Optional[SourcesMeta] = None
 
 
+def load_bm25_index(settings: Settings) -> Optional[BM25Index]:
+    """Load the keyword index, or build it from the transcript CSV.
+
+    Without an index the app can still answer from Pinecone alone, but the
+    answers are worse and nothing in them says so. That is therefore an error in
+    the logs, visible on /health, and fatal when REQUIRE_BM25 is set, as it is
+    in the Docker image.
+    """
+    try:
+        if os.path.exists(settings.bm25_index_path):
+            bm25_index = BM25Index.load(settings.bm25_index_path)
+            logger.info("Loaded BM25 index (%d docs)", bm25_index.num_documents)
+            return bm25_index
+        if os.path.exists(settings.csv_path):
+            bm25_index = BM25Index.from_csv(settings.csv_path)
+            logger.info("Built BM25 index from CSV (%d docs)", bm25_index.num_documents)
+            try:
+                bm25_index.save(settings.bm25_index_path)
+                logger.info("Saved BM25 index to %s", settings.bm25_index_path)
+            except OSError as e:
+                logger.warning("BM25 index built but not saved: %s", e)
+            return bm25_index
+    except Exception as e:
+        problem = "BM25 index could not be loaded: %r" % e
+        cause: Optional[Exception] = e
+    else:
+        problem = "BM25 index not found at %s, and no transcript CSV at %s to build it from" % (
+            settings.bm25_index_path, settings.csv_path,
+        )
+        cause = None
+
+    if settings.require_bm25:
+        raise RuntimeError("%s. REQUIRE_BM25 is set, so refusing to start." % problem) from cause
+    logger.error(
+        "KEYWORD SEARCH IS OFF: %s. Answers will use Pinecone semantic search only. "
+        "Run scripts/build_bm25.py to build the index.", problem,
+    )
+    return None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
     _pc, index = make_pinecone(settings)
     anthropic_client = make_anthropic(settings)
 
-    # Load BM25 index (pickle or build from CSV)
-    bm25_index = None
-    try:
-        if os.path.exists(settings.bm25_index_path):
-            from backend.rag.bm25_index import BM25Index
-            bm25_index = BM25Index.load(settings.bm25_index_path)
-            logger.info("Loaded BM25 index (%d docs)", bm25_index.num_documents)
-        elif os.path.exists(settings.csv_path):
-            from backend.rag.bm25_index import BM25Index
-            bm25_index = BM25Index.from_csv(settings.csv_path)
-            logger.info("Built BM25 index from CSV (%d docs)", bm25_index.num_documents)
-            bm25_index.save(settings.bm25_index_path)
-            logger.info("Saved BM25 index to %s", settings.bm25_index_path)
-    except Exception as e:
-        logger.warning("BM25 index not available: %s", e)
+    bm25_index = load_bm25_index(settings)
 
     # Load knowledge graph
     knowledge_graph = None
@@ -103,8 +130,14 @@ def index() -> FileResponse:
 
 
 @app.get("/health")
-def health() -> Dict[str, str]:
-    return {"status": "ok"}
+def health() -> Dict[str, Any]:
+    """Liveness, plus which kind of retrieval this instance is really doing."""
+    bm25_index = app.state.bm25_index
+    return {
+        "status": "ok",
+        "retrieval": "hybrid" if bm25_index is not None else "semantic-only",
+        "bm25_documents": bm25_index.num_documents if bm25_index is not None else 0,
+    }
 
 
 @app.post("/chat", response_model=ChatResponse, dependencies=[Depends(require_api_key)])
