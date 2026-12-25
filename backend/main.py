@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -16,6 +16,7 @@ from backend.rag.bm25_index import BM25Index
 from backend.rag.exceptions import LLMError, RetrievalError
 from backend.rag.pinecone_client import make_pinecone
 from backend.rag.rag import answer_question
+from backend.rate_limit import RateLimitExceeded, make_rate_limiter, visitor_id
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +115,7 @@ async def lifespan(app: FastAPI):
     app.state.anthropic_client = anthropic_client
     app.state.bm25_index = bm25_index
     app.state.knowledge_graph = knowledge_graph
+    app.state.rate_limiter = make_rate_limiter(settings)
     yield
 
 
@@ -141,9 +143,20 @@ def health() -> Dict[str, Any]:
 
 
 @app.post("/chat", response_model=ChatResponse, dependencies=[Depends(require_api_key)])
-async def chat(req: ChatRequest) -> Dict[str, Any]:
+async def chat(req: ChatRequest, request: Request) -> Dict[str, Any]:
+    settings: Settings = app.state.settings
+    # Checked here rather than in a dependency so that a request rejected as
+    # invalid, which costs nothing, does not use up a question.
     try:
-        settings: Settings = app.state.settings
+        await app.state.rate_limiter.check(visitor_id(request, settings.trusted_proxy_hops))
+    except RateLimitExceeded as e:
+        raise HTTPException(
+            status_code=429,
+            detail=str(e),
+            headers={"Retry-After": str(e.retry_after)},
+        )
+
+    try:
         answer, citations, sources_metadata = await answer_question(
             index=app.state.index,
             anthropic_client=app.state.anthropic_client,

@@ -18,6 +18,7 @@ Built with a production-grade RAG pipeline: hybrid search (BM25 + Pinecone seman
 |---|---|
 | `backend/main.py` | FastAPI app, routes, error handling |
 | `backend/config.py` | `Settings` dataclass, env var mapping |
+| `backend/rate_limit.py` | Per-visitor limit on `/chat`, counts shared through Firestore |
 | `backend/rag/rag.py` | `answer_question()` — main RAG orchestration |
 | `backend/rag/retrieval.py` | Hybrid search, RRF merge, ranked context truncation |
 | `backend/rag/bm25_index.py` | BM25 index (pickle-serializable) |
@@ -42,10 +43,10 @@ Built with a production-grade RAG pipeline: hybrid search (BM25 + Pinecone seman
 - Relevance score badges on citations (green/amber/gray)
 - Truncation indicators on cut-off source excerpts
 - Typed exceptions + fallback chain in RAG pipeline
-- 21 unit tests added in that PR; the suite is now 68 and all pass
+- 21 unit tests added in that PR; the suite is now 87 and all pass
 
 ## Testing
-- Unit tests: `python -m pytest tests/unit/ -v` (68 passing)
+- Unit tests: `python -m pytest tests/unit/ -v` (87 passing)
 - Evals in-process: `pytest evals/ -q` (needs live Pinecone and Anthropic)
 - Evals against a deployment: `EVAL_TARGET_URL=https://... pytest evals/ -q`
 - Deployment parity: `python -m evals.compare_deployments --baseline URL --candidate URL`

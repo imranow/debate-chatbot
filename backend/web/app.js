@@ -340,6 +340,13 @@ async function ask(question) {
     // Phase 2: generating (response started coming back)
     status.text.textContent = "Generating answer\u2026";
 
+    if (resp.status === 429) {
+      const body = await resp.json().catch(() => ({}));
+      const limited = new Error("rate limited");
+      limited.userMessage =
+        body.detail || "You've asked a lot of questions. Please try again later.";
+      throw limited;
+    }
     if (!resp.ok) {
       const err = await resp.text();
       throw new Error(err || `HTTP ${resp.status}`);
@@ -361,7 +368,8 @@ async function ask(question) {
     clearInterval(timerInterval);
     pending.body.innerHTML = "";
     const errorText = el("span", "error-message");
-    errorText.textContent = "Service temporarily unavailable. Please try again.";
+    errorText.textContent =
+      e.userMessage || "Service temporarily unavailable. Please try again.";
     pending.body.appendChild(errorText);
   } finally {
     setBusy(false);

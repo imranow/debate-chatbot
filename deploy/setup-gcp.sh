@@ -35,6 +35,7 @@ APIS=(
   secretmanager.googleapis.com
   cloudbuild.googleapis.com
   billingbudgets.googleapis.com
+  firestore.googleapis.com
 )
 
 echo "Enabling APIs..."
@@ -72,6 +73,30 @@ echo "Creating runtime service account (if absent)..."
 gcloud iam service-accounts describe "${SA_EMAIL}" >/dev/null 2>&1 || \
 gcloud iam service-accounts create "${SA_NAME}" \
   --display-name="Debate Chatbot Cloud Run runtime"
+
+# Holds the per-visitor question counts, which have to be shared because Cloud
+# Run may run several instances and stops them all when idle.
+echo "Creating Firestore database (if absent)..."
+gcloud firestore databases describe --database="(default)" >/dev/null 2>&1 || \
+gcloud firestore databases create \
+  --database="(default)" \
+  --location="${REGION}" \
+  --type=firestore-native
+
+echo "Granting the runtime account access to Firestore..."
+gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:${SA_EMAIL}" \
+  --role=roles/datastore.user \
+  --condition=None >/dev/null
+
+# Deletes old counts, usually within a day of expiry. --async because enabling
+# a policy takes ten minutes or more and nothing here depends on it.
+echo "Enabling expiry of old rate limit counts..."
+gcloud firestore fields ttls update expires_at \
+  --collection-group=rate_limits \
+  --enable-ttl \
+  --async >/dev/null || \
+echo "WARNING: could not set the expiry policy. Limits still work; old counts are kept." >&2
 
 # Cloud Build needs to push into the repository we just made. Which identity it
 # runs as depends on the organisation's settings: newer projects use the

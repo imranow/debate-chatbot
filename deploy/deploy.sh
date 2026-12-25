@@ -41,6 +41,16 @@ echo "Building ${IMAGE}"
 gcloud builds submit --region="${REGION}" --tag "${IMAGE}" .
 
 ENV_VARS="PINECONE_INDEX_NAME=dem-debates-transcripts,PINECONE_NAMESPACE=debates"
+
+# Per-visitor limit on /chat. The counts live in Firestore (created by
+# setup-gcp.sh) so that all instances share them. Cloud Run is the one proxy
+# in front of the app; change TRUSTED_PROXY_HOPS if a load balancer is added,
+# or every visitor will be counted as the same person.
+ENV_VARS="${ENV_VARS},RATE_LIMIT_STORE=firestore,TRUSTED_PROXY_HOPS=1"
+# Export either of these to override the defaults in backend/config.py.
+[ -z "${RATE_LIMIT_PER_HOUR:-}" ] || ENV_VARS="${ENV_VARS},RATE_LIMIT_PER_HOUR=${RATE_LIMIT_PER_HOUR}"
+[ -z "${RATE_LIMIT_PER_DAY:-}" ] || ENV_VARS="${ENV_VARS},RATE_LIMIT_PER_DAY=${RATE_LIMIT_PER_DAY}"
+
 if [ -n "${PINECONE_INDEX_HOST}" ]; then
   ENV_VARS="${ENV_VARS},PINECONE_INDEX_HOST=${PINECONE_INDEX_HOST}"
 else
