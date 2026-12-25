@@ -148,6 +148,33 @@ class TestShortSpeeches:
 
 
 @pytest.mark.usefixtures("allow_short_speeches")
+class TestStopWords:
+
+    def _build_index(self):
+        speeches = [
+            "How did the candidates say what they said about that",
+            "The stop and frisk policy was wrong",
+            "We stop and think about schools",
+            "Climate change", "Border wall", "Trade deals", "Gun safety",
+        ]
+        return BM25Index([
+            BM25Document(id="row-%d" % i, tokens=_tokenize(s), fields={"speech": s})
+            for i, s in enumerate(speeches, start=1)
+        ])
+
+    def test_common_words_do_not_match(self):
+        results = self._build_index().search("What did the candidates say about climate?", top_k=5)
+        assert [r.id for r in results] == ["row-4"]
+
+    def test_phrase_with_a_common_word_still_matches(self):
+        results = self._build_index().search("stop and frisk", top_k=5)
+        assert results[0].id == "row-2"
+
+    def test_question_of_only_common_words_returns_empty(self):
+        assert self._build_index().search("What did they say?", top_k=5) == []
+
+
+@pytest.mark.usefixtures("allow_short_speeches")
 class TestSaveLoadRoundtrip:
 
     def test_roundtrip_preserves_search_results(self):

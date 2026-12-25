@@ -12,6 +12,19 @@ from backend.rag.retrieval import RetrievedChunk
 # otherwise take the place of passages that say something.
 MIN_SPEECH_WORDS = 11
 
+# Ignored in questions, so that "How did the candidates ..." does not match every
+# speech containing "how did". Includes the pieces _tokenize makes of contractions
+# ("what's" -> "what", "s") and words nearly every question about a debate uses.
+# Words that can carry the meaning of a question ("no", "not", "us") are left out.
+STOP_WORDS = frozenset("""
+    a an and are as at be been by can could did do does for from had has have he
+    her him his how i if in into is it its me my of on or our she should so than
+    that the their them there these they this those to was we were what when
+    where which who whom whose why will with would you your
+    d ll m re s t ve
+    about candidate candidates say saying said says
+""".split())
+
 
 def _tokenize(text: str) -> List[str]:
     return re.findall(r"[a-z0-9]+", text.lower())
@@ -99,7 +112,7 @@ class BM25Index:
             pickle.dump(self, f)
 
     def search(self, query: str, top_k: int = 20) -> List[RetrievedChunk]:
-        tokens = _tokenize(query)
+        tokens = [t for t in _tokenize(query) if t not in STOP_WORDS]
         if not tokens:
             return []
         scores = self._bm25.get_scores(tokens)
